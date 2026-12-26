@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-tVOn5euzISNt5y8ppZtaajuC8+dkRT5Kzwp6/6dp60A='; style-src 'sha256-wKXAMLOAQGFLqOteE6/Y6trKeQoeWwKFdkqIIreS58Q='; base-uri 'none'; form-action 'none'">
+<title>おうちビンゴ</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#177266,transparent 85%),#08483f;color:#fff9df;font: bold 15px system-ui,sans-serif;min-height:100svh;display:grid;place-items:center;padding:20px 0}
+main{width:min(92vw,470px);text-align:center}
+header,footer,nav,.score{display:flex;align-items:center;justify-content:space-between}
+h1{font-size:19px;margin:0;letter-spacing:.06em}
+header span{font-size:13px;color:#ffdc87}
+nav{margin:19px 0 14px;background:#052e2b88;border-radius:30px;padding:5px}
+button,input{font:inherit;color:inherit;border:none;background:none;min-width:0}
+button{cursor:pointer;touch-action:manipulation}
+nav button{flex:1;padding:11px 0;border-radius:25px;display:flex;align-items:center;justify-content:center;gap:8px}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+[aria-pressed=true]{background:#ffdc87;color:#193d36;box-shadow:0 2px 4px #0003}
+article{background:#fff6dc;color:#193d36;padding:3% 4% 0;border-radius:16px;box-shadow:0 5px #dbc69c,0 14px 26px #00251e66;position:relative}
+.letters,#grid{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(4px,1.4vw,8px)}
+.letters{font:1000 clamp(38px,11vw,58px)/1.2 Arial,sans-serif;color:#db4935;-webkit-text-stroke:2px;margin-bottom:2%}
+#grid>*{width:100%;aspect-ratio:1;display:grid;place-items:center;border:1.5px solid #dacfb3;border-radius:11px;background:#fffdf3;font:900 clamp(22px,6.8vw,35px) Arial,sans-serif;padding:0;text-align:center;position:relative}
+#grid button:active{transform:scale(.94)}
+#grid .hole{background:#efdfbe;border-color:transparent;isolation:isolate;color:#fff8df;text-shadow:0 1px 2px #0005}
+.hole:before{content:"";position:absolute;inset:7%;border-radius:50%;background:#0b5147;box-shadow:inset 0 4px 5px #002720aa,0 2px white;z-index:-1}
+#grid .win:before{background:#d94934;box-shadow:inset 0 4px 5px #822d20}
+#grid .free{font-size:clamp(11px,3vw,16px);color:#ffdc87}
+.free span:before{content:"★";display:block;font-size:1.55em}
+#grid input{border:2px dashed #cf9e44;background:#fff}
+:focus-visible{outline:3px solid #ed9539;outline-offset:1px}
+.score{border-top:2px dashed #d7c7a7;margin:4% -4.35% 0;padding:3.5% 6%;font-size:14px}
+.score strong{color:#cb402e;font-size:18px}
+footer{margin:20px 0 0;gap:12px}
+footer button{border:1px solid #fff6dc66;border-radius:12px;flex:1;padding:12px 0;font-size:14px}
+footer button:hover{background:#ffffff14}
+p{font-size:13px;font-weight:500;margin:16px 0 0;color:#dbf0e5}
+</style>
+<main>
+<header><h1>✦ おうちビンゴ</h1><span id="count"></span></header>
+<nav>
+<button id="play"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>穴をあける</button>
+<button id="edit"><svg viewBox="0 0 24 24"><path d="M3 21l5-1L21 7l-4-4L4 16zM14 6l4 4"/></svg>数字を編集</button>
+</nav>
+<article>
+<div class="letters" aria-label="BINGO"><b>B</b><b>I</b><b>N</b><b>G</b><b>O</b></div>
+<div id="grid"></div>
+<div class="score" aria-live="polite"><span id="reach"></span><strong id="result"></strong></div>
+</article>
+<footer><button id="reset">↶　穴を戻す</button><button id="shuffle">⤨　数字をシャッフル</button></footer>
+<p id="hint"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id), ids=Array.from({length:25},(_,i)=>i), five=ids.slice(0,5)
+const lines=[...five.map(r=>five.map(c=>5*r+c)),...five.map(c=>five.map(r=>5*r+c)),five.map(i=>6*i),five.map(i=>4+4*i)]
+function randomCard(){
+ const cols=five.map(c=>Array.from({length:15},(_,i)=>15*c+i+1))
+ return ids.map(i=>String(cols[i%5].splice(Math.floor(Math.random()*cols[i%5].length),1)[0]))
+}
+let nums=randomCard(),holes=new Set([12]),editing=false
+try{
+ const saved=JSON.parse(localStorage.getItem('homeBingo1'))
+ if(Array.isArray(saved?.nums)&&saved.nums.length===25&&
+    saved.nums.every(n=>typeof n==='string'&&/^[0-9]{1,3}$/.test(n))&&
+    Array.isArray(saved.holes)&&saved.holes.length<=25&&saved.holes.every(i=>ids.includes(i))){nums=saved.nums;holes=new Set([...saved.holes,12])}
+}catch{}
+function save(){try{localStorage.setItem('homeBingo1',JSON.stringify({nums,holes:[...holes]}))}catch{}}
+function score(){
+ const remaining=lines.map(line=>line.filter(i=>!holes.has(i)).length)
+ const wins=lines.filter((_,i)=>remaining[i]===0)
+ $('count').textContent='穴あけ '+(holes.size-1)+' / 24'
+ $('reach').textContent='リーチ　'+remaining.filter(n=>n===1).length+' 本'
+ $('result').textContent=wins.length?'★ '+wins.length+' BINGO!':'0 BINGO'
+ ids.forEach(i=>{
+ const el=$('grid').children[i]
+ if(el.tagName==='INPUT')return
+ el.classList.toggle('hole',holes.has(i))
+ el.classList.toggle('win',wins.some(line=>line.includes(i)))
+ el.setAttribute('aria-label',i===12?'フリー':nums[i]+(holes.has(i)?' 穴を戻す':' 穴をあける'))
+ })
+ save()
+}
+function render(){
+ $('play').setAttribute('aria-pressed',!editing)
+ $('edit').setAttribute('aria-pressed',editing)
+ $('hint').textContent=editing?'数字は3桁まで。編集後は「穴をあける」を選択':'マスをタップして穴をあける。もう一度タップで元に戻す'
+ $('grid').replaceChildren(...ids.map(i=>{
+ if(i===12){
+ const free=document.createElement('div')
+ free.className='free';free.innerHTML='<span>FREE</span>';return free
+ }
+ if(editing){
+ const input=document.createElement('input')
+ input.inputMode='numeric';input.value=nums[i]
+ input.setAttribute('aria-label',Math.floor(i/5)+1+'行'+(i%5+1)+'列')
+ input.onfocus=()=>input.select()
+ input.oninput=()=>{
+ input.value=input.value.normalize('NFKC').replace(/\D/g,'').slice(0,3)
+ if(input.value){nums[i]=input.value;save()}
+ }
+ input.onblur=()=>input.value=nums[i]
+ input.onkeydown=e=>{if(e.key==='Enter')input.blur()}
+ return input
+ }
+ const b=document.createElement('button')
+ b.textContent=nums[i]
+ b.onclick=()=>{if(holes.has(i))holes.delete(i);else holes.add(i);score()}
+ return b
+ }))
+ score()
+}
+$('play').onclick=()=>{editing=false;render()}
+$('edit').onclick=()=>{editing=true;render()}
+$('reset').onclick=()=>{if(holes.size>1&&confirm('数字はそのままで、すべての穴を戻しますか？')){holes=new Set([12]);editing=false;render()}}
+$('shuffle').onclick=()=>{if(confirm('編集した数字と穴をリセットして、新しいカードを作りますか？')){nums=randomCard();holes=new Set([12]);render()}}
+render()
+</script>
+</html>
